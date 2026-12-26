@@ -20,8 +20,14 @@ pub const TAB_DEVTOOLS_ATTACHED: u32 = 1 << 6;
 /// The tab is sharing the screen, camera, or microphone.
 pub const TAB_SHARING_DEVICE: u32 = 1 << 7;
 
-const PROTECTED_FLAGS: u32 = TAB_ACTIVE | TAB_PINNED | TAB_AUDIBLE | TAB_MEDIA_PLAYING
-    | TAB_DOWNLOADING | TAB_HAS_UNSAVED_STATE | TAB_DEVTOOLS_ATTACHED | TAB_SHARING_DEVICE;
+const PROTECTED_FLAGS: u32 = TAB_ACTIVE
+    | TAB_PINNED
+    | TAB_AUDIBLE
+    | TAB_MEDIA_PLAYING
+    | TAB_DOWNLOADING
+    | TAB_HAS_UNSAVED_STATE
+    | TAB_DEVTOOLS_ATTACHED
+    | TAB_SHARING_DEVICE;
 
 /// Configurable policy. Times are measured in seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +42,11 @@ pub struct MemoryPolicy {
 
 impl Default for MemoryPolicy {
     fn default() -> Self {
-        Self { low_memory_threshold_percent: 15, idle_before_discard_seconds: 300, pressure_idle_seconds: 60 }
+        Self {
+            low_memory_threshold_percent: 15,
+            idle_before_discard_seconds: 300,
+            pressure_idle_seconds: 60,
+        }
     }
 }
 
@@ -45,24 +55,42 @@ impl MemoryPolicy {
     /// The caller must still ask Gecko whether the page can be discarded and
     /// must preserve session restore data before actually unloading it.
     pub fn should_discard(&self, flags: u32, free_memory_percent: u8, idle_seconds: u32) -> bool {
-        if flags & PROTECTED_FLAGS != 0 { return false; }
+        if flags & PROTECTED_FLAGS != 0 {
+            return false;
+        }
+
         let threshold = if free_memory_percent < self.low_memory_threshold_percent {
             self.pressure_idle_seconds
-        } else { self.idle_before_discard_seconds };
+        } else {
+            self.idle_before_discard_seconds
+        };
+
         idle_seconds >= threshold
     }
 }
 
-/// C ABI for integration from Gecko / C++. This only decides eligibility; it does not unload tabs.
-/// The flags argument is a bitwise OR of the TAB_* constants above.
+/// C ABI for integration from Gecko / C++.
+///
+/// `flags` is a bitwise OR of the TAB_* constants above. This function only
+/// decides whether a tab is eligible; it does not unload tabs or touch Gecko.
 #[no_mangle]
-pub extern "C" fn rustv_should_discard_tab(flags: u32, free_memory_percent: u8, idle_seconds: u32) -> u8 {
-    u8::from(MemoryPolicy::default().should_discard(flags, free_memory_percent.min(100), idle_seconds))
+pub extern "C" fn rustv_should_discard_tab(
+    flags: u32,
+    free_memory_percent: u8,
+    idle_seconds: u32,
+) -> u8 {
+    u8::from(MemoryPolicy::default().should_discard(
+        flags,
+        free_memory_percent.min(100),
+        idle_seconds,
+    ))
 }
 
 /// Lets the native side check that it loaded a compatible ABI.
 #[no_mangle]
-pub extern "C" fn rustv_memory_policy_abi_version() -> u32 { 1 }
+pub extern "C" fn rustv_memory_policy_abi_version() -> u32 {
+    1
+}
 
 #[cfg(test)]
 mod tests {
@@ -93,8 +121,16 @@ mod tests {
     #[test]
     fn protected_tabs_are_never_discarded() {
         let policy = MemoryPolicy::default();
-        for flag in [TAB_ACTIVE, TAB_PINNED, TAB_AUDIBLE, TAB_MEDIA_PLAYING, TAB_DOWNLOADING,
-            TAB_HAS_UNSAVED_STATE, TAB_DEVTOOLS_ATTACHED, TAB_SHARING_DEVICE] {
+        for flag in [
+            TAB_ACTIVE,
+            TAB_PINNED,
+            TAB_AUDIBLE,
+            TAB_MEDIA_PLAYING,
+            TAB_DOWNLOADING,
+            TAB_HAS_UNSAVED_STATE,
+            TAB_DEVTOOLS_ATTACHED,
+            TAB_SHARING_DEVICE,
+        ] {
             assert!(!policy.should_discard(flag, 0, u32::MAX));
         }
     }
