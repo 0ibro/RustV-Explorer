@@ -1,0 +1,80 @@
+name: RustV Browser - Rust Core
+
+on:
+  push:
+    branches: [main, rustv-browser-bootstrap]
+    paths:
+      - 'rustv-browser/**'
+      - '.github/workflows/rustv-browser.yml'
+  pull_request:
+    paths:
+      - 'rustv-browser/**'
+      - '.github/workflows/rustv-browser.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+
+    defaults:
+      run:
+        working-directory: rustv-browser
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --all-targets
+
+      - name: Build release library (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build -p rustv-memory-policy --release
+
+      - name: Package source separately from workflow
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path Cargo.toml, rustv-core, README.md, docs, LICENSE -DestinationPath ../RustV-Browser-source.zip -Force
+
+      - name: Upload source archive
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RustV-Browser-source
+          path: RustV-Browser-source.zip
+          if-no-files-found: error
+
+      - name: Upload Rust library and C header
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: RustV-Browser-rust-core-windows-x64
+          if-no-files-found: error
+          path: |
+            rustv-browser/target/release/rustv_memory_policy.dll
+            rustv-browser/target/release/rustv_memory_policy.lib
+            rustv-browser/rustv-core/include/rustv_memory_policy.h
