@@ -23,20 +23,43 @@ jobs:
         id: project
         shell: pwsh
         run: |
-          if (Test-Path "Cargo.toml") {
-            "working_directory=." >> $env:GITHUB_OUTPUT
-            "artifact_path=target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe" >> $env:GITHUB_OUTPUT
-            Write-Host "Found Cargo.toml in repository root."
-          }
-          elseif (Test-Path "RustV-Explorer/Cargo.toml") {
-            "working_directory=RustV-Explorer" >> $env:GITHUB_OUTPUT
-            "artifact_path=RustV-Explorer/target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe" >> $env:GITHUB_OUTPUT
-            Write-Host "Found Cargo.toml in the RustV-Explorer subfolder."
-          }
-          else {
-            Write-Error "Cargo.toml was not found. Upload the contents of the source ZIP so Cargo.toml is in the repository root, or keep the project in a folder named RustV-Explorer."
+          $workspace = $env:GITHUB_WORKSPACE
+
+          # Search recursively so the source can be in the repository root
+          # or inside one or more uploaded folders.
+          $cargoFile = Get-ChildItem -Path $workspace -Filter "Cargo.toml" -File -Recurse -Force -ErrorAction SilentlyContinue |
+            Where-Object {
+              $_.FullName -notmatch '[\\/](\.git|target|node_modules)[\\/]'
+            } |
+            Select-Object -First 1
+
+          if (-not $cargoFile) {
+            Write-Host "No Cargo.toml was found in the checked-out repository."
+            Write-Host "Repository root contents:"
+            Get-ChildItem -Path $workspace -Force | Select-Object Mode, Name | Format-Table -AutoSize
+            Write-Error "Rust source files are missing. Upload the CONTENTS of RustV-Explorer-0.1.1-source.zip (not the ZIP file itself). Cargo.toml must be present somewhere in the repository."
             exit 1
           }
+
+          $projectDir = Split-Path -Parent $cargoFile.FullName
+          $relativeDir = [System.IO.Path]::GetRelativePath($workspace, $projectDir)
+
+          if ([string]::IsNullOrWhiteSpace($relativeDir)) {
+            $relativeDir = "."
+          }
+
+          $artifactGlob = if ($relativeDir -eq ".") {
+            "target/x86_64-pc-windows-msvc/release/*.exe"
+          } else {
+            "$($relativeDir.Replace('\', '/'))/target/x86_64-pc-windows-msvc/release/*.exe"
+          }
+
+          "working_directory=$relativeDir" >> $env:GITHUB_OUTPUT
+          "artifact_glob=$artifactGlob" >> $env:GITHUB_OUTPUT
+
+          Write-Host "Found Cargo.toml: $($cargoFile.FullName)"
+          Write-Host "Cargo project directory: $relativeDir"
+          Write-Host "Artifact search: $artifactGlob"
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -51,6 +74,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RustV-Explorer-windows-x64
-          path: ${{ steps.project.outputs.artifact_path }}
+          path: ${{ steps.project.outputs.artifact_glob }}
           if-no-files-found: error
           compression-level: 9
