@@ -19,21 +19,38 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Find Cargo project
+        id: project
+        shell: pwsh
+        run: |
+          if (Test-Path "Cargo.toml") {
+            "working_directory=." >> $env:GITHUB_OUTPUT
+            "artifact_path=target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe" >> $env:GITHUB_OUTPUT
+            Write-Host "Found Cargo.toml in repository root."
+          }
+          elseif (Test-Path "RustV-Explorer/Cargo.toml") {
+            "working_directory=RustV-Explorer" >> $env:GITHUB_OUTPUT
+            "artifact_path=RustV-Explorer/target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe" >> $env:GITHUB_OUTPUT
+            Write-Host "Found Cargo.toml in the RustV-Explorer subfolder."
+          }
+          else {
+            Write-Error "Cargo.toml was not found. Upload the contents of the source ZIP so Cargo.toml is in the repository root, or keep the project in a folder named RustV-Explorer."
+            exit 1
+          }
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache Cargo files
-        uses: Swatinem/rust-cache@v2
-
       - name: Build RustV Explorer
+        working-directory: ${{ steps.project.outputs.working_directory }}
         run: cargo build --release --target x86_64-pc-windows-msvc
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
           name: RustV-Explorer-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe
+          path: ${{ steps.project.outputs.artifact_path }}
           if-no-files-found: error
           compression-level: 9
