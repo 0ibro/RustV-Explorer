@@ -6,10 +6,6 @@ resolver = "2"
 version = "0.1.0"
 edition = "2021"
 license = "MPL-2.0"
-repository = "https://github.com/0ibro/RustV-Explorer/tree/rustv-browser-bootstrap/rustv-browser"
-
-[workspace.lints.rust]
-unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = "warn"
