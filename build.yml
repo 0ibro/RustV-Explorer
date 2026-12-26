@@ -1,0 +1,39 @@
+name: Build RustV Explorer (Windows x64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build release executable
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo files
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build RustV Explorer
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: RustV-Explorer-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/RustV-Explorer.exe
+          if-no-files-found: error
+          compression-level: 9
