@@ -16,26 +16,27 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout source and ZIP
+      - name: Checkout source ZIP
         uses: actions/checkout@v4
 
-      - name: Find or extract Rust project
+      - name: Find or extract latest Rust project
         id: project
         shell: pwsh
         run: |
           $workspace = $env:GITHUB_WORKSPACE
 
-          # First, look for a project that has already been extracted.
+          # Prefer a checked-out Cargo project when source files are present.
           $cargoFile = Get-ChildItem -Path $workspace -Filter "Cargo.toml" -File -Recurse -Force -ErrorAction SilentlyContinue |
             Where-Object {
-              $_.FullName -notmatch '[\\/](\.git|target|node_modules)[\\/]'
+              $_.FullName -notmatch '[\\/](\.git|target|node_modules|\.rustv-source)[\\/]'
             } |
             Select-Object -First 1
 
-          # If the repository contains only the source ZIP, extract it automatically.
+          # Otherwise, extract the newest versioned RustV source archive.
           if (-not $cargoFile) {
-            $archives = Get-ChildItem -Path $workspace -Filter "RustV-Explorer*.zip" -File -Recurse -Force -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' }
+            $archives = Get-ChildItem -Path $workspace -Filter "RustV-Explorer-*-source.zip" -File -Recurse -Force -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
+              Sort-Object Name -Descending
 
             foreach ($archive in $archives) {
               $extractDir = Join-Path $workspace ".rustv-source"
@@ -43,7 +44,7 @@ jobs:
                 Remove-Item $extractDir -Recurse -Force
               }
 
-              Write-Host "Extracting source archive: $($archive.FullName)"
+              Write-Host "Extracting source archive: $($archive.Name)"
               Expand-Archive -LiteralPath $archive.FullName -DestinationPath $extractDir -Force
 
               $cargoFile = Get-ChildItem -Path $extractDir -Filter "Cargo.toml" -File -Recurse -Force -ErrorAction SilentlyContinue |
@@ -58,7 +59,7 @@ jobs:
           if (-not $cargoFile) {
             Write-Host "Repository root contents:"
             Get-ChildItem -Path $workspace -Force | Select-Object Mode, Name | Format-Table -AutoSize
-            Write-Error "No Cargo.toml was found. Add RustV-Explorer-0.1.1-source.zip to the repository, or upload the extracted source files."
+            Write-Error "No RustV source archive or Cargo.toml was found. Upload RustV-Explorer-0.1.2-source.zip to the repository."
             exit 1
           }
 
