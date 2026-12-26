@@ -1,0 +1,12 @@
+[package]
+name = "rustv-memory-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "rustv_memory_policy"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[lints]
+workspace = true
